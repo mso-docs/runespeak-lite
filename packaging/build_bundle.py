@@ -42,7 +42,7 @@ PBS_REPO = 'astral-sh/python-build-standalone'
 PYTHON_SERIES = '3.14'
 REQUIREMENTS = ROOT / 'packaging' / 'requirements-bundle.txt'
 IGNORE = shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
-IMPORT_CHECK = ('import tkinter, ptts, trafilatura, tkinterdnd2, PIL, lxml, pypdfium2, sounddevice; '
+IMPORT_CHECK = ('import tkinter, ptts, trafilatura, tkinterdnd2, PIL, lxml, pypdfium2, sounddevice, lameenc, miniaudio; '
                 'from runespeak.app import App; from runespeak import winplay, worker, bridge; '
                 'print("imports ok", tkinter.TkVersion)')
 
@@ -154,22 +154,23 @@ def smoke(py, env=None, tts=False):
 
 
 def mac_icon(work, dest):
-    """SVG (or the 128 px PNG) -> .icns with stock macOS tools. Best effort."""
+    """Committed 1024 px master -> .icns with every Dock/Finder size, using stock macOS tools.
+
+    The master (assets/runespeak-macos-1024.png, rendered from assets/runespeak-macos.svg)
+    follows the macOS icon grid: an 824 px rounded square with transparent margins, so
+    the Dock never shows a white tile around it. Rendering the SVG at build time with
+    Quick Look is not used: qlmanage draws the 128 px SVG onto an opaque white 1024 px page.
+    """
     try:
-        png = work / 'icon-1024.png'
-        try:
-            run(['qlmanage', '-t', '-s', '1024', '-o', work, ROOT / 'assets' / 'runespeak.svg'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            (work / 'runespeak.svg.png').rename(png)
-        except (OSError, subprocess.CalledProcessError):
-            shutil.copy2(ROOT / 'runespeak' / 'resources' / 'icon.png', png)
+        master = ROOT / 'assets' / 'runespeak-macos-1024.png'
         iconset = work / 'icon.iconset'
         iconset.mkdir()
         for size in (16, 32, 128, 256, 512):
             for scale in (1, 2):
                 px = size * scale
                 suffix = '' if scale == 1 else '@2x'
-                run(['sips', '-z', px, px, png, '--out', iconset / f'icon_{size}x{size}{suffix}.png'], stdout=subprocess.DEVNULL)
+                run(['sips', '-s', 'format', 'png', '-z', px, px, master, '--out', iconset / f'icon_{size}x{size}{suffix}.png'],
+                    stdout=subprocess.DEVNULL)
         run(['iconutil', '-c', 'icns', iconset, '-o', dest])
         return True
     except (OSError, subprocess.CalledProcessError) as error:
@@ -218,7 +219,7 @@ MAC_README = '''Runespeak Lite {version} (unsigned alpha) for macOS ({arch})
 
 Preferences: ~/Library/Application Support/runespeak-lite
 Logs:        ~/Library/Logs/runespeak-lite
-Saved WAVs:  ~/Music/Runespeak
+Saved audio: ~/Music/Runespeak
 '''
 
 DOCUMENT_TYPES = [
