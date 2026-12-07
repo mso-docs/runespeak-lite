@@ -29,6 +29,12 @@ def is_macos():
     return sys.platform == 'darwin'
 
 
+def in_mac_app_bundle(executable=None):
+    """True when running from a macOS .app, whose Info.plist icon then owns the Dock tile."""
+    path = str(executable or sys.executable)
+    return is_macos() and '.app/Contents/MacOS/' in path
+
+
 def config_dir():
     """Preferences folder. XDG_CONFIG_HOME always wins so existing Linux setups keep working."""
     if os.environ.get('XDG_CONFIG_HOME'):
@@ -38,6 +44,15 @@ def config_dir():
     if is_macos():
         return Path.home() / 'Library' / 'Application Support' / APP_DIR
     return Path.home() / '.config' / APP_DIR
+
+
+def data_dir():
+    """Long-lived user data (the Library and offline downloads); survives app updates."""
+    if os.environ.get('XDG_DATA_HOME'):
+        return Path(os.environ['XDG_DATA_HOME']) / APP_DIR
+    if is_windows() or is_macos():
+        return config_dir()
+    return Path.home() / '.local' / 'share' / APP_DIR
 
 
 def state_dir():

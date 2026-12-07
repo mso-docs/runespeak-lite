@@ -33,6 +33,8 @@ def configure_theme(root):
     style.configure('Chapter.TLabel', background=PAPER, foreground='#795333', font=(serif, size(11), 'bold'))
     style.configure('Tome.TButton', background='#dcc395', foreground=INK, bordercolor='#a2804b', lightcolor='#eedbb6', darkcolor='#aa8655', padding=(7, 8), font=(serif, size(14)))
     style.map('Tome.TButton', background=[('disabled', '#e1cfac'), ('pressed', '#b99b67'), ('active', '#f3e3c1')], foreground=[('disabled', '#8c7b61')])
+    style.configure('Tome.TMenubutton', background='#dcc395', foreground=INK, bordercolor='#a2804b', lightcolor='#eedbb6', darkcolor='#aa8655', arrowcolor=INK, padding=(7, 8), font=(serif, size(14)))
+    style.map('Tome.TMenubutton', background=[('disabled', '#e1cfac'), ('pressed', '#b99b67'), ('active', '#f3e3c1')], foreground=[('disabled', '#8c7b61')])
     style.configure('Speak.TButton', background='#354b3e', foreground='#fff1cd', bordercolor='#26392e', padding=(7, 8), font=(serif, size(14), 'bold'))
     style.map('Speak.TButton', background=[('disabled', '#737e69'), ('pressed', '#23392d'), ('active', '#49654f')], foreground=[('disabled', '#d4d5b8')])
     style.configure('Tome.TEntry', fieldbackground='#f5e7c9', foreground=INK, insertcolor=INK, bordercolor='#b99a65', padding=6, font=(serif, size(15)))

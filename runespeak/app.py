@@ -10,12 +10,14 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 from urllib.parse import urlparse
 
 from .core import chunks, combine
-from .saving import save_directory, filename, unused_name
+from .saving import save_directory, filename, unused_name, save_target
+from . import audioformats
 from .narration import prepare_reading
 from .widgets import Hint
 from .follow import passage_at
@@ -27,7 +29,8 @@ from .streaming import SectionQueue
 from .timing import ListeningClock, duration, format_time
 from .bridge import CommandServer, request
 from .tome import TomeSurface, configure_theme, INK
-from .platforms import AudioPlayer, player_command, missing_player_message, python_command, hidden_window_flags, is_macos
+from .companion import CompanionMixin
+from .platforms import AudioPlayer, player_command, missing_player_message, python_command, hidden_window_flags, is_macos, in_mac_app_bundle
 
 COPY_KEY = 'Command+C' if is_macos() else 'Ctrl+C'
 ACCEL = 'Command' if is_macos() else 'Control'
@@ -40,7 +43,8 @@ DOCUMENT_TYPES = [
 ]
 
 
-class App:
+
+class App(CompanionMixin):
     def __init__(self, root, enable_bridge=True):
         self.root = root
         root.title('Runespeak Lite')
@@ -49,7 +53,11 @@ class App:
         with files('runespeak').joinpath('resources/icon.png').open('rb') as icon_file:
             import base64
             self.window_icon = tk.PhotoImage(master=root, data=base64.b64encode(icon_file.read()).decode('ascii'))
-        root.iconphoto(True, self.window_icon)
+        # Inside the macOS .app the bundle's AppIcon.icns is the Dock icon, running or not.
+        # Setting iconphoto there swaps the Dock tile to this 128 px PNG only while the
+        # app runs, so the two disagree; keep it for Linux, Windows and unbundled runs.
+        if not in_mac_app_bundle():
+            root.iconphoto(True, self.window_icon)
         root.iconname('Runespeak Lite')
         screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
         width = min(1440, max(960, int(screen_w * .65)), screen_w-60)
@@ -65,6 +73,7 @@ class App:
         self.playback_log = None
         self.paused = False
         self.closed = False
+        self.saving = False
         self.busy = False
         self.audio = None
         self.stream = None
@@ -78,6 +87,8 @@ class App:
         self.bridge = None
         self.voice_catalog = json.loads(files('runespeak').joinpath('resources/voices.json').read_text())
         self.preferences = load_preferences()
+        self.save_format = tk.StringVar(master=root, value=audioformats.preset(self.preferences.get('save_format')).key)
+        self.save_format_text = tk.StringVar(master=root, value=audioformats.preset(self.save_format.get()).short)
         selected = self.preferences.get('voice', 'default')
         self.voice = tk.StringVar(master=root, value=selected if selected in {'default', *(v['name'] for v in self.voice_catalog)} else 'default')
         self.preview_player = None
@@ -195,7 +206,14 @@ class App:
                 pass  # Modifier name unknown to this Tk build.
         tools = ttk.Frame(controls, style='Tome.TFrame')
         tools.grid(row=1, column=0, columnspan=9, sticky='ew')
-        for column, (label, action) in enumerate([('Save WAV', self.save), ('Open WAV', self.open_audio), ('Preview reading', self.preview_reading)]):
+        for column, (label, action) in enumerate([('Save audio', self.save), (None, None), ('Open WAV', self.open_audio), ('Preview reading', self.preview_reading)]):
+            if label is None:
+                # Save format: MP3 or WAV preset, with its size per minute, remembered across launches.
+                self.format_button = ttk.Menubutton(tools, textvariable=self.save_format_text, menu=self.save_format_menu(tools), style='Tome.TMenubutton', direction='above')
+                self.format_button.grid(row=0, column=column, sticky='ew', padx=(0, 8))
+                Hint(self.format_button, lambda: 'Save format: ' + self.save_preset().menu_label(self.audio_rate()) + '\nNarration plays at full quality; this only changes the saved file.')
+                tools.columnconfigure(column, weight=1, uniform='tools')
+                continue
             button = ttk.Button(tools, text=label, command=action, style='Tome.TButton')
             button.grid(row=0, column=column, sticky='ew', padx=(0, 8))
             tools.columnconfigure(column, weight=1, uniform='tools')
@@ -211,6 +229,7 @@ class App:
         # Engine notices (such as falling back from the AI server) stay until the next narration.
         self.engine_notice = tk.StringVar(value='')
         ttk.Label(outer, textvariable=self.engine_notice, wraplength=800, style='Tome.TLabel', foreground='#8a3b12').grid(row=9, column=0, sticky='ew')
+        self.init_companion(outer)
         self.dnd_enabled = False
         try:
             from tkinterdnd2 import TkinterDnD, DND_FILES, DND_TEXT
@@ -242,7 +261,8 @@ class App:
         document.add_command(label='Close Document', accelerator=f'{ACCEL_LABEL}+W', command=self.clear_document)
         document.add_separator()
         document.add_command(label='Open WAV…', command=self.open_audio)
-        document.add_command(label='Save WAV…', command=self.save)
+        document.add_command(label='Save Audio…', command=self.save)
+        document.add_cascade(label='Save Format', menu=self.save_format_menu(document))
         if not is_macos():
             document.add_separator()
             document.add_command(label='Quit', command=self.close)
@@ -250,6 +270,14 @@ class App:
         speech = tk.Menu(menubar, tearoff=False)
         speech.add_command(label='Speech Engine…', command=self.open_engine_settings)
         menubar.add_cascade(label='Speech', menu=speech)
+        marks = tk.Menu(menubar, tearoff=False)
+        marks.configure(postcommand=lambda: self.build_bookmarks_menu(marks))
+        self.build_bookmarks_menu(marks)
+        menubar.add_cascade(label='Bookmarks', menu=marks)
+        shelf = tk.Menu(menubar, tearoff=False)
+        shelf.configure(postcommand=lambda: self.build_library_menu(shelf))
+        self.build_library_menu(shelf)
+        menubar.add_cascade(label='Library', menu=shelf)
         if is_macos():
             try:
                 self.root.createcommand('tk::mac::ShowPreferences', self.open_engine_settings)
@@ -594,6 +622,7 @@ class App:
             if self.stream.complete:
                 self.stream.active = False
                 self.status.set('Finished')
+                self.finished_document()
             else:
                 self.status.set('Waiting for the next section…')
 
@@ -606,6 +635,10 @@ class App:
         if not self.busy and self.recorded_input is not None and current != self.recorded_input:
             self.narrate()
             return
+        if self.paused and self.offer_text.get() == '' and self.recap_before_resume():
+            return
+        self.hide_offer()
+        self.paused_at = None
         if self.player and self.player.poll() is None:
             if self.paused:
                 self.player.resume()
@@ -637,6 +670,7 @@ class App:
         if self.player or (self.stream and self.stream.active):
             self.paused = True
             self.status.set('Paused')
+            self.paused_now()
 
     def restart(self):
         self.stop_player()
@@ -673,9 +707,46 @@ class App:
         self.clear_follow()
         self.status.set('Stopped')
 
+    def save_preset(self):
+        return audioformats.preset(self.save_format.get())
+
+    def audio_rate(self):
+        try:
+            if self.audio:
+                with wave.open(str(self.audio), 'rb') as audio:
+                    return audio.getframerate()
+        except (OSError, wave.Error, EOFError):
+            pass
+        return 24000
+
+    def save_format_menu(self, parent):
+        menu = tk.Menu(parent, tearoff=False)
+        last = None
+        for item in audioformats.PRESETS:
+            if last and last != item.container:
+                menu.add_separator()
+            last = item.container
+            menu.add_radiobutton(label=item.menu_label(), value=item.key, variable=self.save_format, command=self.choose_save_format)
+        return menu
+
+    def choose_save_format(self):
+        selected = self.save_preset()
+        self.save_format_text.set(selected.short)
+        self.preferences['save_format'] = selected.key
+        message = f'Saves as {selected.label}, {selected.size_hint(self.audio_rate())}.'
+        if self.audio and self.total_seconds:
+            message += f' This narration: {audioformats.format_size(audioformats.estimate_bytes(selected, self.total_seconds, self.audio_rate()))}.'
+        try:
+            save_preferences(self.preferences)
+        except OSError:
+            message += ' Could not remember this choice.'
+        self.status.set(message)
+
     def save(self):
         if not self.audio:
-            self.status.set('Click Play first. Save WAV becomes available after generation.')
+            self.status.set('Click Play first. Save audio becomes available after generation.')
+            return
+        if self.saving:
             return
         try:
             directory = save_directory()
@@ -689,21 +760,38 @@ class App:
                         info = {}
                 except (OSError, ValueError):
                     pass
+            selected = self.save_preset()
             # Use the completed recording's metadata, not a subsequently edited URL.
-            name = filename(str(info.get('source', '')), str(info.get('text', '')), self.audio.stem)
+            name = filename(str(info.get('source', '')), str(info.get('text', '')), self.audio.stem, suffix=selected.suffix)
             name = unused_name(directory, name)
+            kind = selected.container.upper()
             path = filedialog.asksaveasfilename(
-                defaultextension='.wav', filetypes=[('WAV audio', '*.wav')],
+                defaultextension=selected.suffix, filetypes=[(f'{kind} audio', '*' + selected.suffix)],
                 initialdir=str(directory), initialfile=name)
             if path:
-                target = Path(path)
-                if target.resolve() != self.audio.resolve():
-                    shutil.copyfile(self.audio, target)
-                    if metadata.exists():
-                        shutil.copyfile(metadata, target.with_suffix('.json'))
-                self.status.set(f'Saved {path}')
+                target, selected = save_target(Path(path), selected)
+                if target.resolve() == self.audio.resolve():
+                    self.status.set(f'Saved {target}')
+                    return
+                self.start_export(target, selected, metadata)
         except OSError as exc:
             messagebox.showerror('Save failed', str(exc))
+
+    def start_export(self, target, selected, metadata):
+        source = self.audio
+        self.saving = True
+        self.status.set(f'Saving {selected.label}…')
+
+        def job():
+            try:
+                size = audioformats.export(source, target, selected)
+                if metadata.exists():
+                    shutil.copyfile(metadata, target.with_suffix('.json'))
+                self.events.put(('saved', (target, size)))
+            except Exception as exc:  # Reported on the Tk thread.
+                self.events.put(('save_failed', str(exc)))
+
+        threading.Thread(target=job, daemon=True).start()
 
     def open_audio(self):
         if self.busy:
@@ -768,6 +856,16 @@ class App:
                         except Exception as exc:
                             response.update({'ok': False, 'error': str(exc)})
                         done.set()
+                elif self.companion_event(kind, value):
+                    pass
+                elif kind == 'saved':
+                    self.saving = False
+                    target, size = value
+                    self.status.set(f'Saved {target} ({audioformats.format_size(size)})')
+                elif kind == 'save_failed':
+                    self.saving = False
+                    self.status.set('Save failed.')
+                    messagebox.showerror('Save failed', value)
                 elif kind == 'voice_preview' and not self.cancel.is_set():
                     player = player_command()
                     if player:
@@ -813,6 +911,7 @@ class App:
                     self.pages.select(0)
                     self.url.set(source)
                     self.status.set('Manuscript ready. Review the text, then Play. OCR and PDF reading order may need corrections.')
+                    self.offer_continue(text)
                 elif kind == 'page' and not self.cancel.is_set():
                     self.text.delete('1.0', 'end')
                     self.text.insert('1.0', value)
@@ -863,6 +962,7 @@ class App:
                 self.next_section()
             else:
                 self.status.set('Finished')
+                self.finished_document()
         if self.preview_player and self.preview_player.poll() is not None:
             code = self.preview_player.returncode
             detail = ''
@@ -880,7 +980,7 @@ class App:
             'Pause': (playing or bool(self.stream and self.stream.active)) and not self.paused,
             'Stop': self.busy or playing or self.preview_player is not None or bool(self.stream and self.stream.active and not self.stream.complete),
             'Restart': bool(self.audio) or bool(self.stream and self.stream.parts),
-            'Save WAV': bool(self.audio),
+            'Save audio': bool(self.audio) and not self.saving,
             'Open WAV': not self.busy,
             'Play / Resume': (not self.busy or self.stream is not None) and not self.preview_loading,
         }.items():
@@ -892,6 +992,7 @@ class App:
         total_text = estimate + format_time(total) if total else '—'
         self.timer_text.set(f'{format_time(position)} / {total_text}')
         self.progress.configure(maximum=100, value=min(100, position / total * 100) if total else 0)
+        self.companion_tick()
         self.root.after(100, self.poll)
 
     def seek_relative(self, change):
@@ -1097,6 +1198,7 @@ class App:
             start = self.reader.index('end-1c')
             self.reader.insert('end', piece)
             self.follow_ranges.append((start, self.reader.index('end-1c')))
+        self.follow_prepared(pieces)
         if not pieces:
             self.reader.insert('end', 'Play a new narration to follow its spoken passages. Saved audio needs its matching JSON section timings for read-along.')
         self.reader.configure(state='disabled')
@@ -1197,6 +1299,8 @@ class App:
     def close(self):
         if self.closed:
             return
+        self.remember(away=True)
+        self.cancel_download()
         self.closed = True
         self.progress.stop()
         for timer in self.root.tk.call('after', 'info'):

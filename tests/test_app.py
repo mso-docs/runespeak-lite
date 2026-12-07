@@ -47,7 +47,7 @@ class AppTests(unittest.TestCase):
         play.assert_called_once()
         self.assertFalse(self.app.busy)
         self.assertEqual(self.app.audio, audio)
-        self.assertFalse(self.app.buttons['Save WAV'].instate(['disabled']))
+        self.assertFalse(self.app.buttons['Save audio'].instate(['disabled']))
 
     def test_first_section_plays_while_generation_is_busy(self):
         from runespeak.streaming import SectionQueue
@@ -83,7 +83,7 @@ class AppTests(unittest.TestCase):
             self.app.poll()
         play.assert_not_called()
         self.assertTrue(self.app.stream.complete)
-        self.assertFalse(self.app.buttons['Save WAV'].instate(['disabled']))
+        self.assertFalse(self.app.buttons['Save audio'].instate(['disabled']))
 
     def test_external_selection_goes_directly_to_narration(self):
         with patch.object(self.app, 'narrate') as narrate:
@@ -149,6 +149,7 @@ class AppTests(unittest.TestCase):
         self.app.audio.write_bytes(b'audio fixture')
         self.app.audio.with_suffix('.json').write_text(json.dumps({'source': 'https://distill.pub/2020/circuits/zoom-in/', 'text': 'Original recording'}))
         self.app.url.set('https://other.example/edited-after-generation')
+        self.app.save_format.set('wav-24k')
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder) / 'Runespeak'
             with patch('runespeak.app.save_directory', return_value=directory), patch('runespeak.app.filedialog.asksaveasfilename', return_value='') as dialog:
@@ -156,6 +157,46 @@ class AppTests(unittest.TestCase):
             self.assertEqual(dialog.call_args.kwargs['initialdir'], str(directory))
             self.assertEqual(dialog.call_args.kwargs['initialfile'], 'distill-pub-2020-circuits-zoom-in.wav')
             self.assertTrue(directory.is_dir())
+
+    def test_save_format_choice_is_remembered_and_names_the_file(self):
+        import tempfile
+        self.app.audio = Path(self.app.temp.name) / 'completed.wav'
+        self.app.audio.write_bytes(b'audio fixture')
+        self.app.save_format.set('mp3-64')
+        with patch('runespeak.app.save_preferences') as remember:
+            self.app.choose_save_format()
+        self.assertEqual(remember.call_args.args[0]['save_format'], 'mp3-64')
+        self.assertEqual(self.app.save_format_text.get(), 'MP3 64 kbps')
+        self.assertIn('about 480 KB/min', self.app.status.get())
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('runespeak.app.save_directory', return_value=Path(folder)), patch('runespeak.app.filedialog.asksaveasfilename', return_value='') as dialog:
+                self.app.save()
+        self.assertTrue(dialog.call_args.kwargs['initialfile'].endswith('.mp3'))
+        self.assertEqual(dialog.call_args.kwargs['defaultextension'], '.mp3')
+
+    def test_export_runs_off_the_ui_thread_and_copies_sidecar(self):
+        import tempfile
+        import time
+        import wave
+        from runespeak import audioformats
+        self.app.audio = Path(self.app.temp.name) / 'tone.wav'
+        with wave.open(str(self.app.audio), 'wb') as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(24000)
+            output.writeframes(b'\x00\x10' * 24000)
+        self.app.audio.with_suffix('.json').write_text('{"text": "x"}')
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'tone.mp3'
+            self.app.start_export(target, audioformats.preset('mp3-64'), self.app.audio.with_suffix('.json'))
+            deadline = time.monotonic() + 10
+            while self.app.saving and time.monotonic() < deadline:
+                self.app.poll()
+                time.sleep(.05)
+            self.assertFalse(self.app.saving)
+            self.assertTrue(target.read_bytes().startswith(b'\xff'))
+            self.assertTrue(target.with_suffix('.json').exists())
+            self.assertIn('Saved', self.app.status.get())
 
     def test_document_drop_preserves_spaces_in_filenames(self):
         from types import SimpleNamespace
@@ -479,3 +520,95 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.app.playback_passage_offset, 1)
         self.assertIn('Earlier words.', self.app.reader.get('1.0', 'end'))
         self.assertIn('Earlier words.', self.app.text.get('1.0', 'end'))
+
+
+@unittest.skipUnless(os.environ.get('RUNESPEAK_GUI_TESTS') == '1', 'requires a desktop display')
+class CompanionAppTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        import tkinter as tk
+        self.folder = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {'XDG_CONFIG_HOME': self.folder.name, 'XDG_DATA_HOME': self.folder.name})
+        self.env.start()
+        from runespeak.app import App
+        self.root = tk.Tk(className='RunespeakLite')
+        self.app = App(self.root, enable_bridge=False)
+        self.root.update()
+
+    def tearDown(self):
+        self.app.close()
+        self.env.stop()
+        self.folder.cleanup()
+
+    def narrated(self, count=4):
+        import wave
+        pieces = [f'Sentence number {word}.' for word in ('one', 'two', 'three', 'four', 'five', 'six')[:count]]
+        self.app.text.insert('1.0', ' '.join(pieces))
+        self.app.prepare_follow(pieces)
+        self.app.audio = Path(self.app.temp.name) / 'all.wav'
+        with wave.open(str(self.app.audio), 'wb') as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(24000)
+            output.writeframes(b'\x00\x08' * 24000 * count)
+        self.app.follow_durations = [1.0] * count
+        return pieces
+
+    def test_menus_offer_bookmarks_and_library(self):
+        names = [self.app.menubar.entrycget(i, 'label') for i in range(self.app.menubar.index('end') + 1)]
+        self.assertEqual(names[:4], ['File', 'Speech', 'Bookmarks', 'Library'])
+
+    def test_pause_saves_position_and_reopen_offers_continue(self):
+        pieces = self.narrated()
+        self.app.follow_active = 2
+        from unittest.mock import MagicMock
+        self.app.player = MagicMock()
+        self.app.player.poll.return_value = None
+        self.app.pause()
+        self.app.player = None
+        from runespeak.resume import ResumeStore, document_key
+        entry = ResumeStore().entry(document_key(self.app.text.get('1.0', 'end')))
+        self.assertEqual((entry['passage'], entry['text']), (2, pieces[2]))
+        self.app.offer_continue('  '.join(pieces))  # same content, different spacing
+        self.assertTrue(self.app.offer.winfo_manager())
+        self.assertIn('Continue where you left off', self.app.offer_text.get())
+        with patch.object(self.app, 'request_reading') as reading:
+            self.app.continue_from(2)
+        self.assertTrue(reading.call_args.args[0].startswith('Sentence number three.'))
+
+    def test_long_pause_offers_recap_first(self):
+        self.narrated()
+        self.app.follow_active = 3
+        self.app.paused = True
+        self.app.paused_at = 1.0  # long ago
+        self.app.play()
+        self.assertIn('Recap before you resume: Sentence number one. Sentence number two. Sentence number three.', self.app.offer_text.get())
+        self.app.paused_at = None
+        self.app.hide_offer()
+
+    def test_bookmark_and_clip_into_library(self):
+        self.narrated()
+        self.app.follow_active = 1
+        with patch('runespeak.companion.simpledialog.askstring', return_value='Second #quote'):
+            self.app.add_bookmark()
+            self.app.save_clip('sentence')
+        marks = self.app.resume_store.bookmarks(self.app.doc_key)
+        self.assertEqual([m.passage for m in marks], [1])
+        items = self.app.library.items()
+        self.assertEqual(len(items), 1)
+        self.assertEqual((items[0].label, items[0].tags, items[0].text), ('Second', ['quote'], 'Sentence number two.'))
+        self.assertAlmostEqual(items[0].seconds, 1.0)
+        window_items = []
+        self.app.open_library()
+        window_items = self.app.library_window.tree.get_children()
+        self.assertEqual(len(window_items), 1)
+        self.assertIn('Library uses', self.app.library_window.storage.get())
+        with patch.object(self.app, 'play') as play:
+            self.app.play_item(items[0])
+        play.assert_called_once()
+        self.assertEqual(self.app.follow_durations, [1.0])
+
+    def test_finish_marks_document_read(self):
+        self.narrated()
+        self.app.finished_document()
+        self.assertTrue(self.app.library.progress(self.app.doc_key).finished)

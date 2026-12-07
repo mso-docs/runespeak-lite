@@ -34,3 +34,13 @@ class SavingTests(unittest.TestCase):
 
     def test_local_document_filename_uses_original_stem(self):
         self.assertEqual(filename('file:///home/user/My%20Research.pdf', 'First paragraph'), 'my-research.wav')
+
+
+class SavingSuffixTests(unittest.TestCase):
+    def test_filename_and_unused_name_keep_chosen_suffix(self):
+        import tempfile
+        self.assertEqual(filename('https://distill.pub/2020/circuits/zoom-in/', suffix='.mp3'), 'distill-pub-2020-circuits-zoom-in.mp3')
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            (directory / 'book.mp3').write_bytes(b'')
+            self.assertEqual(unused_name(directory, 'book.mp3'), 'book-2.mp3')

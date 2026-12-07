@@ -59,6 +59,16 @@ def notice(message):
     print(f'notice {message}', flush=True)
 
 
+def complete_wav(path):
+    """A passage WAV that finished writing (a cancelled write leaves no frames)."""
+    import wave
+    try:
+        with wave.open(str(path), 'rb') as audio:
+            return audio.getnframes() > 0
+    except (OSError, EOFError, wave.Error):
+        return False
+
+
 def main(reprobe_seconds=None):
     lower_priority()
     job = json.loads(Path(sys.argv[1]).read_text())
@@ -87,6 +97,9 @@ def main(reprobe_seconds=None):
     try:
         for index, text in enumerate(job['chunks']):
             path = str(Path(job['directory']) / f'{index:05d}.wav')
+            if job.get('resume') and complete_wav(path):
+                print(index + 1, flush=True)   # Downloaded before a cancel; keep it.
+                continue
             if engine is local and reprober is not None and reprober.ready.is_set():
                 engine = server                     # Back at a passage boundary.
                 reprober = None
