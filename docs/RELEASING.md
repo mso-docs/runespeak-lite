@@ -4,7 +4,7 @@ Commits alone stay local. After connecting this repository to GitHub, pushes and
 
 ## First setup
 
-The GitHub remote is `https://github.com/mso-docs/runespeak-lite.git`. Push changes to that repository. Workflows use the built-in GitHub token; no publishing token or PyPI account is needed. The current application version is 0.1.0a1.
+The GitHub remote is `https://github.com/mso-docs/runespeak-lite.git`. Push changes to that repository. Workflows use the built-in GitHub token; no publishing token or PyPI account is needed. The current application version is 0.2.0a1 (desktop `pyproject.toml` and Android `android/app/build.gradle.kts` `versionName`; raise Android's `versionCode` with every APK you ship).
 
 ## Every pushed commit
 
@@ -23,10 +23,10 @@ It never creates tags or releases. The macOS bundles are ad-hoc signed and not n
 1. Set the next alpha version in pyproject.toml, run uv lock, update release notes, and commit/push.
 2. Create and push the matching tag, for example:
    ~~~bash
-   git tag v0.1.0a1
-   git push origin v0.1.0a1
+   git tag v0.2.0a1
+   git push origin v0.2.0a1
    ~~~
-3. In GitHub Actions choose Prepare draft alpha release, then Run workflow. Select that same tag in the ref selector and enter v0.1.0a1 as the tag input. The workflow refuses a version/tag/commit mismatch.
+3. In GitHub Actions choose Prepare draft alpha release, then Run workflow. Select that same tag in the ref selector and enter v0.2.0a1 as the tag input. The workflow refuses a version/tag/commit mismatch.
 4. CI reruns and attaches validated assets to an unpublished draft prerelease. Review it under Releases. Publication is a separate manual action in GitHub's release editor.
 
 Pushing a tag alone runs checks/builds and does not create or publish a release. The draft action intentionally fails if that release already exists, rather than silently modifying it.
@@ -62,3 +62,24 @@ python3 scripts/check-bundle-requirements.py --write
 python3 scripts/check-bundle-requirements.py
 ~~~
 
+
+## Build the Android APK
+
+The Android app lives in `android/` (Kotlin, no AndroidX; minSdk 26, targetSdk 35). It needs JDK 17, the Android SDK (platform 35, build-tools 35), NDK 27.2.12479018 and CMake 3.22.1. The NDK build downloads LAME 3.100 and checks its SHA-256 before compiling it.
+
+~~~bash
+cd android
+./gradlew testReleaseUnitTest          # JVM tests, including desktop parity fixtures
+./gradlew assembleRelease              # unsigned unless RUNESPEAK_SIGNING is set
+~~~
+
+To sign, keep the keystore and its passwords outside the repository and point `RUNESPEAK_SIGNING` at a properties file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword` (owner-only permissions, for example `chmod 600`):
+
+~~~bash
+RUNESPEAK_SIGNING=/path/outside/repo/signing.properties ./gradlew assembleRelease
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+~~~
+
+Every update must be signed with the same key; Android refuses to install an update signed with a different one, so back the keystore up somewhere safe. Rename the APK to `Runespeak-Lite-<version>-android.apk` and attach it, with its SHA-256, to the draft release by hand. The release workflow does not build Android yet.
+
+The desktop/Android parity fixture (`android/app/src/test/resources/parity.json`) holds passages and document keys produced by the Python code. `tests/test_parity.py` fails when the Python output drifts from the fixture; then update the fixture from the Python functions so both apps keep agreeing on positions and bookmarks.

@@ -7,3 +7,14 @@ Third-party dependencies, model weights and voice assets retain their own
 licenses and notices. This project license does not replace those terms.
 The bundled English voice catalog is derived from Gradium
 (https://huggingface.co/gradium/phonon-voices), licensed under Apache-2.0.
+
+MP3 encoding uses LAME (https://lame.sourceforge.io), licensed under the
+GNU LGPL 2.0 or later. The desktop app loads it through the lameenc Python
+package; the Android app builds LAME 3.100 from its unmodified source as a
+separate shared library (libmp3lame.so) that can be replaced. LAME's source
+is available from the project site and at the URL recorded in
+android/app/src/main/cpp/CMakeLists.txt.
+Audio decoding on the desktop uses miniaudio (MIT No Attribution / public
+domain) through the miniaudio Python package (MIT).
+The Android app reads PDFs with PdfBox-Android (Apache-2.0), a port of
+Apache PDFBox (Apache-2.0).

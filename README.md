@@ -1,15 +1,15 @@
 # Runespeak Lite
 
-**Alpha 0.1.0a1.** GitHub pushes run tests and build downloadable artifacts. Releases are prepared manually as unpublished alpha drafts; see [the release guide](docs/RELEASING.md).
+**Alpha 0.2.0a1.** GitHub pushes run tests and build downloadable artifacts. Releases are prepared manually as unpublished alpha drafts; see [the release guide](docs/RELEASING.md).
 
-A small native narrator for **Linux, macOS and Windows** using **Phonon 31M English directly**, without Ollama or a cloud speech service.
+A small native narrator for **Linux, macOS, Windows and Android**. The desktop app uses **Phonon 31M English directly**, without Ollama or a cloud speech service; the Android app uses the phone's own text to speech and works offline.
 
 ## Install the Linux alpha
 
 Download the `amd64.deb` asset from the alpha release (when available) on Ubuntu 24.04+ or Debian 12+:
 
 ```bash
-sudo apt install ./runespeak-lite_0.1.0a1_amd64.deb
+sudo apt install ./runespeak-lite_0.2.0a1_amd64.deb
 ```
 
 Open **Runespeak Lite** from Applications and pin it to your dock. First launch shows a setup window while downloading locked dependencies; Phonon downloads on first speech generation. Internet is needed for these initial downloads, then narration runs locally. The package needs no source checkout or uv. The `.deb` targets x86-64 Linux.
@@ -32,6 +32,14 @@ Download `Runespeak-Lite-<version>-windows-x64-setup.exe` (per-user installer, n
 - Playback goes through one continuous audio stream (PortAudio). Set `RUNESPEAK_AUDIO=process` to fall back to Windows' built-in `winsound` player. **Ctrl+O** opens a document and **Ctrl+W** closes it.
 - PDFs with a text layer need nothing extra. Scanned PDFs and images need Tesseract OCR (for example the UB Mannheim build, `C:\Program Files\Tesseract-OCR` is found automatically); DOC/RTF needs LibreOffice.
 - To read copied text from a keyboard shortcut while the app is open, point the shortcut at `runespeak-read.cmd --clipboard` in the install folder.
+
+## Install on Android
+
+Download `Runespeak-Lite-<version>-android.apk` from the alpha release and open it on the phone. Android asks you to allow installs from the browser or file manager you used; allow it once, install, then turn the permission off again if you like. Android 8.0 or newer is required.
+
+- **Open** picks a PDF, text or Markdown file through the system file picker, and PDFs also offer **Open with → Runespeak Lite**. PDFs need a text layer; scanned PDFs need the desktop app's OCR.
+- Speech uses the phone's built-in text to speech (for example Speech Services by Google), so it works with no network. In **Settings** you can add an optional Runespeak speech server on your home network; when it is unreachable, the same sentence continues on the phone.
+- Play and pause, sentence skip, a speed slider (0.5x to 2x), tap a sentence to read from there, and **Save audio** in any of the formats below.
 
 ## The speaking tome
 
@@ -93,13 +101,58 @@ During generation, the total is labeled **approx.**: it starts at 150 words per 
 **Play** (the green triangular seal) generates narration when needed and starts playback as soon as the **first section** has been generated. Phonon generates later sections in the background. The model loads once per narration job. First use downloads model files, so it takes longer.
 
 - **Pause** holds playback at its current position, including when waiting for the next section. Synthesis continues in the background.
-- **Play** continues paused playback, replays completed narration, or generates speech if the editor text or reading options have changed. There is no separate Read aloud button. Play, Pause, Stop and Restart use illustrated brass-edged seal icons with hover/focus hints; they remain keyboard-focusable. Save WAV, Open WAV and Preview reading form a separate row below.
+- **Play** continues paused playback, replays completed narration, or generates speech if the editor text or reading options have changed. There is no separate Read aloud button. Play, Pause, Stop and Restart use illustrated brass-edged seal icons with hover/focus hints; they remain keyboard-focusable. Save audio, the save format menu, Open WAV and Preview reading form a separate row below.
 - **Restart** replays from the first generated section without regenerating it, even while later sections are being produced.
 - **Stop** stops playback and cancels unfinished synthesis. Completed narrations remain replayable; an unfinished narration must be generated again.
-- **Save WAV** becomes available when all sections have been generated, even if playback is still in progress. It saves every section in order, plus a JSON sidecar with the original text, source URL and model ID. The save dialog defaults to **Music/Runespeak** (respecting your desktop Music folder). Names come from the recording’s webpage URL, such as `distill-pub-2020-circuits-zoom-in.wav`; query strings and fragments are omitted. Pasted text uses its opening words. Existing names receive a numbered suffix instead of being suggested for overwrite. You can still choose another folder or name.
+- **Save audio** becomes available when all sections have been generated, even if playback is still in progress. It saves every section in order, plus a JSON sidecar with the original text, source URL and model ID. The save dialog defaults to **Music/Runespeak** (respecting your desktop Music folder). Names come from the recording’s webpage URL, such as `distill-pub-2020-circuits-zoom-in.mp3`; query strings and fragments are omitted. Pasted text uses its opening words. Existing names receive a numbered suffix instead of being suggested for overwrite. You can still choose another folder or name.
 - **Open WAV** reopens a saved narration without synthesis.
 
 The app buffers whole sections, rather than streaming individual audio frames. Very slow generation can leave a gap between sections. Temporary audio lives on disk; save it before closing or starting another narration. On Linux, playback uses `pw-play`, `paplay`, or `aplay`, in that order; macOS and Windows play every section through one shared PortAudio stream (bundled `sounddevice`), which removes the start-up pause a new player process adds to each section; `RUNESPEAK_AUDIO=process` switches back to `afplay` / `winsound`.
+
+## Saved audio formats and storage
+
+Choose the format beside **Save audio** (desktop: also **File → Save Format**; Android: **Save as**). The app remembers your choice; the default is MP3 96 kbps, which keeps speech clear at about a quarter of the native WAV size. Every format is mono.
+
+| Format | About per minute | Good for |
+| --- | --- | --- |
+| MP3 64 kbps | 480 KB | Smallest files, long books on a full phone |
+| MP3 96 kbps (default) | 720 KB | Everyday listening |
+| MP3 128 kbps | 960 KB | Headphones |
+| MP3 192 kbps | 1.4 MB | Highest MP3 quality |
+| WAV 16 kHz 16-bit | 1.9 MB | Lossless, small |
+| WAV 22.05 kHz 16-bit | 2.6 MB | Lossless |
+| WAV 24 kHz 16-bit (native) | 2.9 MB | Lossless, exactly what the voice produced |
+| WAV 44.1 kHz 16-bit | 5.3 MB | Editors that expect CD rate |
+
+Sizes are estimates; the save message reports the real size. MP3 encoding is bundled (LAME, through `lameenc` on the desktop and the NDK on Android), so nothing extra needs installing. The 192 kbps preset is encoded at 48 kHz because lower MP3 sample rates cap at 160 kbps. The JSON sidecar is saved beside MP3 files too, so read-along still works when you reopen the recording.
+
+## Bookmarks, resume and recap
+
+- Your place is saved per document (matched by its text, so a renamed or moved copy still resumes) when you pause, switch away, close the app, and every 15 seconds while reading. Opening the document again offers **Continue where you left off**.
+- **Bookmarks** (desktop menu, Android 🔖) add a bookmark at the current sentence with an optional label, list them, and jump to one.
+- After a pause longer than a set time (two minutes by default), Play first offers a **recap**: it replays the last few sentences, or the opening of the current paragraph. Settings choose recap on or off, its length and the waiting time. Optionally, a 1 to 2 sentence summary can come from a language model you point it at (see Live mode); it must be grounded in what you just heard, and the replay is used whenever the model is unavailable or its answer fails the grounding check.
+
+## Library of favorites
+
+- Save the current sentence, a selection, or the whole document to the **Library** (desktop **Library** menu, Android ★ or long-press a sentence) with an optional label and `#tags`. Each favorite keeps its audio in your chosen format, the text, the source name and page or position, and the date.
+- The Library window lists favorites, offline downloads and documents. Search text, labels and tags; play with highlighted text; jump back to the source; rename; delete; and export the audio with a `.md` or `.txt` file of the text. It shows the storage used.
+- Everything lives in the app's own data folder (Linux `~/.local/share/runespeak-lite/library`, the app's settings folder on macOS and Windows, and private app storage on Android), with an index that survives app updates.
+
+## Offline downloads and read progress
+
+- On Android each document in the Library has a download button (⬇); on the desktop use **Library → Download Document for Offline**. It renders the whole narration once (through the speech server when reachable, otherwise on the device) into your chosen format, with the text and timings, so it later plays fully offline with highlighting. Progress is shown; cancel pauses the download, and downloading again resumes from where it stopped.
+- A downloaded document shows its size and a delete button (🗑 on Android, **Delete** in the desktop Library window). The **Offline** filter lists only downloaded items, and the Library shows the total storage used.
+- Documents show partial progress, are checked off automatically when you reach the end, and can be marked read or unread by hand.
+
+## Live mode (optional)
+
+Live mode answers questions about the open document, explains a passage, defines a term, and writes recaps, using a small language model, and reads the answer aloud. Answers come only from the document; when the document does not contain the answer, it says so.
+
+- Turn it on in Settings and point it at an OpenAI-compatible or Ollama endpoint. On a phone, the setup guide shows how to run a small model on the phone itself (for example llama.cpp's `llama-server` in Termux), which keeps everything offline; a model on your own computer works too.
+- It works with any model. The context size is read from the runtime (Ollama or llama.cpp) when it reports one, or you can enter it.
+- When Live mode is off or the model is unreachable, recaps fall back to replaying sentences.
+- On the desktop, Live mode currently provides the grounded recap summary (Bookmarks → Resume and Recap Settings); asking questions, explaining and defining are on Android first.
+- Not yet included: a one-tap model download with license and checksum checks, running a model inside the app itself, and deleting a downloaded model from within the app.
 
 ## Setup (Ubuntu / Debian)
 
