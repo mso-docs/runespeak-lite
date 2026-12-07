@@ -1,0 +1,42 @@
+[
+ {
+  "text": "Dr. Smith went to Washington. He met Mr. J. Doe at 3 p.m. on the corner, and they talked for a long while about the weather, the war, the price of bread and the curious matter of the lamplighter who never slept.",
+  "chunks": [
+   "Dr. Smith went to Washington.",
+   "He met Mr. J. Doe at 3 p.m. on the corner, and they talked for a long while about the weather, the war,",
+   "the price of bread and the curious matter of the lamplighter who never slept."
+  ],
+  "content_hash": "a6973d6b6e25e099cd69750739de56da"
+ },
+ {
+  "text": "Short.  Then a longer sentence follows here, with commas, semicolons; and colons: all of which may be cut when the passage grows far beyond the limit of one hundred and eighty characters that the narrator allows for a single breath of speech.\n\nNew paragraph! Is it? Yes.",
+  "chunks": [
+   "Short. Then a longer sentence follows here, with commas, semicolons; and colons: all of which may be cut when the passage grows far beyond the limit of one hundred and eighty",
+   "characters that the narrator allows for a single breath of speech.",
+   "New paragraph! Is it? Yes."
+  ],
+  "content_hash": "b82eb271c0ca7708388d84b9016cbc46"
+ },
+ {
+  "text": "Café naïve résumé “quoted” text — with ﬁ ligature and   odd spacing.",
+  "chunks": [
+   "Café naïve résumé “quoted” text — with ﬁ ligature and odd spacing."
+  ],
+  "content_hash": "c165fe535cfb279f43586587589add3c"
+ },
+ {
+  "text": "e.g. this starts oddly. i.e. so does this one, which continues for a while to pass twenty-five characters.",
+  "chunks": [
+   "e.g. this starts oddly. i.e. so does this one, which continues for a while to pass twenty-five characters."
+  ],
+  "content_hash": "a208d01ec020029e526c08084c6038e7"
+ },
+ {
+  "text": "Unicode spaces between　words. Nextline here.",
+  "chunks": [
+   "Unicode spaces between words.",
+   "Next line here."
+  ],
+  "content_hash": "39c4e661db20a88b542fd0cdad291d2d"
+ }
+]

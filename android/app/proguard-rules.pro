@@ -1,0 +1,5 @@
+-keep class org.runespeak.lite.Mp3Encoder { native <methods>; }
+-dontwarn com.gemalto.jp2.**
+-dontwarn org.bouncycastle.**
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
