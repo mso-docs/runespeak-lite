@@ -364,7 +364,6 @@ class FailureModeTests(unittest.TestCase):
 
 class HealthCacheTests(unittest.TestCase):
     def setUp(self):
-        SlowFakeTTS.first_saved.clear()     # Before any test starts a thread that waits on it.
         self.folder = tempfile.TemporaryDirectory()
         self.env = patch.dict(os.environ, {'XDG_STATE_HOME': self.folder.name})
         self.env.start()
@@ -476,6 +475,7 @@ class FallbackAndReturnTests(unittest.TestCase):
         port = server.port
         server.stop()                                   # Service stopped at the start.
         restarted = {}
+        SlowFakeTTS.first_saved.clear()     # An earlier test left it set; clear it before the thread waits on it.
 
         def restart():
             # Start the service again only after this device has narrated a passage. A fixed delay
