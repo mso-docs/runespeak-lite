@@ -331,7 +331,14 @@ class FailureModeTests(unittest.TestCase):
             self.assert_fails('name not found', lambda: engine.health())
 
     def test_connection_refused(self):
-        self.assert_fails('connection refused', lambda: backends.ServerEngine(closed_port_url(), TOKEN, 5).health())
+        with patch('http.client.socket.create_connection', side_effect=ConnectionRefusedError(61, 'refused')):
+            self.assert_fails('connection refused', lambda: self.engine().health())
+
+    def test_closed_port_is_reported_as_unreachable(self):
+        # Windows keeps retrying a refused connection for about two seconds, so a closed port may
+        # surface as "refused" (Linux, macOS) or as "no answer within 2 s" (Windows).
+        took = self.assert_fails('AI server unreachable', lambda: backends.ServerEngine(closed_port_url(), TOKEN, 5).health())
+        self.assertLess(took, 4)
 
     def test_connect_timeout(self):
         def silent(*args, **kwargs):
@@ -383,9 +390,13 @@ class HealthCacheTests(unittest.TestCase):
 
 
 class SlowFakeTTS(FakeTTS):
+    first_saved = threading.Event()         # Set once this device has made its first passage.
+
     def save(self, path, text, voice=None):
         time.sleep(0.12)
-        return super().save(path, text, voice)
+        result = super().save(path, text, voice)
+        SlowFakeTTS.first_saved.set()
+        return result
 
 
 class FallbackAndReturnTests(unittest.TestCase):
@@ -402,6 +413,7 @@ class FallbackAndReturnTests(unittest.TestCase):
 
     def narrate(self, url, count, on_request=None, reprobe=0.2):
         SlowFakeTTS.loads = 0
+        SlowFakeTTS.first_saved.clear()
         fake = types.SimpleNamespace(TTS=SlowFakeTTS, set_num_threads=lambda n: self.threads.append(n))
         self.threads = []
         directory = tempfile.TemporaryDirectory()
@@ -466,20 +478,31 @@ class FallbackAndReturnTests(unittest.TestCase):
         restarted = {}
 
         def restart():
+            # Start the service again only after this device has narrated a passage. A fixed delay
+            # races with the opening probe, which Windows takes about two seconds to give up on.
+            SlowFakeTTS.first_saved.wait(30)
             time.sleep(0.3)
             restarted['server'] = FlakyServer(port)     # Service started again.
         threading.Thread(target=restart, daemon=True).start()
-        lines, engines = self.narrate(f'http://127.0.0.1:{port}', 12, reprobe=0.2)
+        # Enough passages to outlast a probe of the closed port (about 2 s on Windows, instant elsewhere).
+        passages = 40 if sys.platform == 'win32' else 12
+        lines, engines = self.narrate(f'http://127.0.0.1:{port}', passages, reprobe=0.2)
         self.addCleanup(lambda: restarted['server'].stop())
         self.assertEqual(engines[0], 'local')
         self.assertEqual(engines[-1], 'server')
         switch = engines.index('server')
-        self.assertEqual(engines, ['local'] * switch + ['server'] * (12 - switch), 'one clean switch back')
+        self.assertEqual(engines, ['local'] * switch + ['server'] * (passages - switch), 'one clean switch back')
         notices = self.notices(lines)
         self.assertTrue(notices[0].startswith('AI server unreachable'))
         self.assertEqual(notices[-1], backends.BACK_NOTICE)
 
 
+def tk_available():
+    import importlib.util
+    return importlib.util.find_spec('_tkinter') is not None
+
+
+@unittest.skipUnless(tk_available(), 'the engine dialog needs a Python built with Tk')
 class CompareTests(unittest.TestCase):
     def test_local_timing_skips_warm_up_and_reads_worker_timing(self):
         from runespeak import engine_dialog

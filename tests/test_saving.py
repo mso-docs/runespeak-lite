@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -25,12 +26,35 @@ class SavingTests(unittest.TestCase):
             self.assertEqual(unused_name(directory, 'book.wav'), 'book-3.wav')
 
     def test_uses_desktop_music_directory(self):
-        with patch('runespeak.saving.shutil.which', return_value='/usr/bin/xdg-user-dir'), patch('runespeak.saving.subprocess.check_output', return_value='/tmp/My Music\n'):
-            self.assertEqual(save_directory(), Path('/tmp/My Music/Runespeak'))
+        music = Path(tempfile.gettempdir()) / 'My Music'      # Absolute on every OS.
+        with patch('runespeak.saving.is_windows', return_value=False), patch('runespeak.saving.is_macos', return_value=False), \
+                patch('runespeak.saving.shutil.which', return_value='/usr/bin/xdg-user-dir'), \
+                patch('runespeak.saving.subprocess.check_output', return_value=f'{music}\n'):
+            self.assertEqual(save_directory(), music / 'Runespeak')
 
     def test_default_music_folder(self):
-        with patch('runespeak.saving.shutil.which', return_value=None), patch('runespeak.saving.Path.home', return_value=Path('/tmp/home')):
+        with patch('runespeak.saving.is_windows', return_value=False), patch('runespeak.saving.is_macos', return_value=False), \
+                patch('runespeak.saving.shutil.which', return_value=None), patch('runespeak.saving.Path.home', return_value=Path('/tmp/home')):
             self.assertEqual(save_directory(), Path('/tmp/home/Music/Runespeak'))
+
+    def test_windows_uses_the_known_music_folder_even_when_moved(self):
+        moved = Path(tempfile.gettempdir()) / 'OneDrive' / 'Music'
+        with patch('runespeak.saving.is_windows', return_value=True), patch('runespeak.saving.windows_music_folder', return_value=moved):
+            self.assertEqual(save_directory(), moved / 'Runespeak')
+        with patch('runespeak.saving.is_windows', return_value=True), patch('runespeak.saving.windows_music_folder', side_effect=OSError), \
+                patch('runespeak.saving.Path.home', return_value=Path('/tmp/home')):
+            self.assertEqual(save_directory(), Path('/tmp/home/Music/Runespeak'))
+
+    def test_macos_does_not_ask_xdg(self):
+        with patch('runespeak.saving.is_windows', return_value=False), patch('runespeak.saving.is_macos', return_value=True), \
+                patch('runespeak.saving.xdg_music_folder', side_effect=AssertionError), patch('runespeak.saving.Path.home', return_value=Path('/tmp/home')):
+            self.assertEqual(save_directory(), Path('/tmp/home/Music/Runespeak'))
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows Known Folders')
+    def test_windows_known_folder_lookup_returns_a_real_path(self):
+        from runespeak.saving import windows_music_folder
+        folder = windows_music_folder()
+        self.assertTrue(folder is not None and folder.is_absolute())
 
     def test_local_document_filename_uses_original_stem(self):
         self.assertEqual(filename('file:///home/user/My%20Research.pdf', 'First paragraph'), 'my-research.wav')

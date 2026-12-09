@@ -85,9 +85,10 @@ def decode_text(data):
     if b'\x00' in data[:1000] and not data.startswith((b'\xff\xfe', b'\xfe\xff')):
         raise ValueError('This does not look like a plain text document.')
     try:
-        return data.decode('utf-16' if data.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig')
+        text = data.decode('utf-16' if data.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig')
     except UnicodeDecodeError:
-        return data.decode('cp1252')
+        text = data.decode('cp1252')
+    return text.replace('\r\n', '\n').replace('\r', '\n')    # Windows and old Mac files
 
 
 def markdown_text(text):

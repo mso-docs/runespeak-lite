@@ -8,18 +8,54 @@ import unicodedata
 from urllib.parse import unquote, urlparse
 
 from . import audioformats
+from .platforms import is_macos, is_windows
+
+
+def windows_music_folder():
+    """The user's Music known folder, which can be moved (for example into OneDrive)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [('Data1', wintypes.DWORD), ('Data2', wintypes.WORD), ('Data3', wintypes.WORD), ('Data4', ctypes.c_ubyte * 8)]
+
+    folder_id_music = GUID(0x4BD8D571, 0x6D19, 0x48D3, (ctypes.c_ubyte * 8)(0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43))
+    shell32, ole32 = ctypes.windll.shell32, ctypes.windll.ole32
+    shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+    shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    pointer = ctypes.c_void_p()
+    try:
+        if shell32.SHGetKnownFolderPath(ctypes.byref(folder_id_music), 0, None, ctypes.byref(pointer)) == 0 and pointer.value:
+            return Path(ctypes.wstring_at(pointer.value))
+    finally:
+        if pointer.value:
+            ole32.CoTaskMemFree(pointer)
+    return None
+
+
+def xdg_music_folder():
+    if not shutil.which('xdg-user-dir'):
+        return None
+    try:
+        result = subprocess.check_output(['xdg-user-dir', 'MUSIC'], text=True, timeout=3).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    folder = Path(result) if result else None
+    return folder if folder and folder.is_absolute() and folder != Path.home() else None
 
 
 def save_directory():
-    music = Path.home() / 'Music'
-    if shutil.which('xdg-user-dir'):
-        try:
-            result = subprocess.check_output(['xdg-user-dir', 'MUSIC'], text=True, timeout=3).strip()
-            if result and Path(result).is_absolute() and Path(result) != Path.home():
-                music = Path(result)
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return music / 'Runespeak'
+    """Music/Runespeak, honoring the desktop's own Music folder (XDG on Linux, Known Folders on Windows)."""
+    music = None
+    try:
+        if is_windows():
+            music = windows_music_folder()
+        elif not is_macos():
+            music = xdg_music_folder()
+    except (OSError, AttributeError, ValueError):
+        music = None
+    return (music or Path.home() / 'Music') / 'Runespeak'
 
 
 def slug(value):

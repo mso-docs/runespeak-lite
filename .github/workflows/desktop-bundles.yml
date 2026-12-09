@@ -35,6 +35,9 @@ jobs:
     name: tests (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # Homebrew's Python has no Tk; uv's own builds do, and match what the bundles ship.
+      UV_PYTHON_PREFERENCE: only-managed
     strategy:
       fail-fast: false
       matrix:

@@ -3,9 +3,15 @@ import importlib.util
 import io
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+if not sys.platform.startswith('linux'):      # The launcher uses fcntl and apt, which exist only on Linux.
+    raise unittest.SkipTest('Linux launcher tests run on Linux only')
+if importlib.util.find_spec('_tkinter') is None:
+    raise unittest.SkipTest('The launcher needs a Python built with Tk')
 
 spec = importlib.util.spec_from_file_location('linux_launcher', Path(__file__).resolve().parents[1]/'scripts/linux-launcher.py')
 launcher = importlib.util.module_from_spec(spec)

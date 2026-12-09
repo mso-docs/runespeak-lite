@@ -38,11 +38,19 @@ class DocumentTests(unittest.TestCase):
 
     def test_text_and_markdown_and_utf16(self):
         path = self.folder / 'notes.md'
-        path.write_text('# Heading\n\n**Bold words** and [a link](https://example.com).')
+        path.write_bytes(b'# Heading\n\n**Bold words** and [a link](https://example.com).')
         self.assertEqual(extract_file(path, self.cancel), '# Heading\n\nBold words and a link.')
         path = self.folder / 'notes.txt'
         path.write_bytes('Unicode café notes'.encode('utf-16'))
         self.assertIn('café', extract_file(path, self.cancel))
+
+    def test_text_line_endings_are_normalized(self):
+        path = self.folder / 'windows.txt'
+        path.write_bytes(b'First line.\r\nSecond line.\rThird line.\n\r\nEnd.')
+        self.assertEqual(extract_file(path, self.cancel), 'First line.\nSecond line.\nThird line.\n\nEnd.')
+        path = self.folder / 'windows.md'
+        path.write_bytes('# Title\r\n\r\nBody café.'.encode('utf-16'))
+        self.assertEqual(extract_file(path, self.cancel), '# Title\n\nBody café.')
 
     def test_word_and_odt(self):
         path = self.folder / 'paper.docx'
