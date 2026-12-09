@@ -4,7 +4,7 @@ Commits alone stay local. After connecting this repository to GitHub, pushes and
 
 ## First setup
 
-The GitHub remote is `https://github.com/mso-docs/runespeak-lite.git`. Push changes to that repository. Workflows use the built-in GitHub token; no publishing token or PyPI account is needed. The current application version is 0.2.0a1 (desktop `pyproject.toml` and Android `android/app/build.gradle.kts` `versionName`; raise Android's `versionCode` with every APK you ship).
+The GitHub remote is `https://github.com/mso-docs/runespeak-lite.git`. Push changes to that repository. Workflows use the built-in GitHub token; no publishing token or PyPI account is needed. The current application version is 0.2.0a2 (desktop `pyproject.toml` and Android `android/app/build.gradle.kts` `versionName`; raise Android's `versionCode` with every APK you ship).
 
 ## Every pushed commit
 
@@ -23,10 +23,10 @@ It never creates tags or releases. The macOS bundles are ad-hoc signed and not n
 1. Set the next alpha version in pyproject.toml, run uv lock, update release notes, and commit/push.
 2. Create and push the matching tag, for example:
    ~~~bash
-   git tag v0.2.0a1
-   git push origin v0.2.0a1
+   git tag v0.2.0a2
+   git push origin v0.2.0a2
    ~~~
-3. In GitHub Actions choose Prepare draft alpha release, then Run workflow. Select that same tag in the ref selector and enter v0.2.0a1 as the tag input. The workflow refuses a version/tag/commit mismatch.
+3. In GitHub Actions choose Prepare draft alpha release, then Run workflow. Select that same tag in the ref selector and enter v0.2.0a2 as the tag input. The workflow refuses a version/tag/commit mismatch.
 4. CI reruns and attaches validated assets to an unpublished draft prerelease. Review it under Releases. Publication is a separate manual action in GitHub's release editor.
 
 Pushing a tag alone runs checks/builds and does not create or publish a release. The draft action intentionally fails if that release already exists, rather than silently modifying it.

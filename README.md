@@ -1,6 +1,6 @@
 # Runespeak Lite
 
-**Alpha 0.2.0a1.** GitHub pushes run tests and build downloadable artifacts. Releases are prepared manually as unpublished alpha drafts; see [the release guide](docs/RELEASING.md).
+**Alpha 0.2.0a2.** GitHub pushes run tests and build downloadable artifacts. Releases are prepared manually as unpublished alpha drafts; see [the release guide](docs/RELEASING.md).
 
 A small native narrator for **Linux, macOS, Windows and Android**. The desktop app uses **Phonon 31M English directly**, without Ollama or a cloud speech service; the Android app uses the phone's own text to speech and works offline.
 
@@ -9,7 +9,7 @@ A small native narrator for **Linux, macOS, Windows and Android**. The desktop a
 Download the `amd64.deb` asset from the alpha release (when available) on Ubuntu 24.04+ or Debian 12+:
 
 ```bash
-sudo apt install ./runespeak-lite_0.2.0a1_amd64.deb
+sudo apt install ./runespeak-lite_0.2.0a2_amd64.deb
 ```
 
 Open **Runespeak Lite** from Applications and pin it to your dock. First launch shows a setup window while downloading locked dependencies; Phonon downloads on first speech generation. Internet is needed for these initial downloads, then narration runs locally. The package needs no source checkout or uv. The `.deb` targets x86-64 Linux.

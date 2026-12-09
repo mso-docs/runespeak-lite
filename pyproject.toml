@@ -1,6 +1,6 @@
 [project]
 name = "runespeak-lite"
-version = "0.2.0a1"
+version = "0.2.0a2"
 description = "Local webpage, document and clipboard narration with Phonon for Linux, macOS and Windows"
 readme = "README.md"
 license = "Apache-2.0"
