@@ -255,7 +255,7 @@ class App(CompanionMixin):
         root.after(100, self.poll)
 
     def build_menu(self):
-        menubar = tk.Menu(self.root)
+        menubar = tk.Menu(self.root, tearoff=False)
         document = tk.Menu(menubar, tearoff=False)
         document.add_command(label='Open Document…', accelerator=f'{ACCEL_LABEL}+O', command=self.open_document)
         document.add_command(label='Close Document', accelerator=f'{ACCEL_LABEL}+W', command=self.clear_document)

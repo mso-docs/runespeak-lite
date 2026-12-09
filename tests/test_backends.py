@@ -364,6 +364,7 @@ class FailureModeTests(unittest.TestCase):
 
 class HealthCacheTests(unittest.TestCase):
     def setUp(self):
+        SlowFakeTTS.first_saved.clear()     # Before any test starts a thread that waits on it.
         self.folder = tempfile.TemporaryDirectory()
         self.env = patch.dict(os.environ, {'XDG_STATE_HOME': self.folder.name})
         self.env.start()
@@ -413,7 +414,6 @@ class FallbackAndReturnTests(unittest.TestCase):
 
     def narrate(self, url, count, on_request=None, reprobe=0.2):
         SlowFakeTTS.loads = 0
-        SlowFakeTTS.first_saved.clear()
         fake = types.SimpleNamespace(TTS=SlowFakeTTS, set_num_threads=lambda n: self.threads.append(n))
         self.threads = []
         directory = tempfile.TemporaryDirectory()
